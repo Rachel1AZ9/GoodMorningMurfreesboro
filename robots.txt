@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /scraper/
+Disallow: /apps-script/
+
+Sitemap: https://goodmorningmurfreesboro.com/sitemap.xml

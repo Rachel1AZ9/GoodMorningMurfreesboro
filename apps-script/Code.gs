@@ -47,11 +47,13 @@ function doPost(e) {
       return jsonResponse({ ok: false, error: 'captcha-failed' });
     }
 
-    // Email
+    // Email (likely spam is still delivered, but tagged so a Gmail
+    // filter can route it out of the inbox; nothing is silently lost)
     const { subject, body } = composeEmail(formName, params);
+    const spamReason = spamCheck(formName, params);
     MailApp.sendEmail({
       to: CONFIG.TO_EMAIL,
-      subject: subject,
+      subject: spamReason ? '[Likely spam] ' + subject : subject,
       body: body,
       replyTo: params.email || undefined,
       name: CONFIG.FROM_NAME,
@@ -65,6 +67,33 @@ function doPost(e) {
     console.error(err);
     return jsonResponse({ ok: false, error: String(err) });
   }
+}
+
+// Returns a short reason string if the submission looks like spam,
+// or '' if it looks legitimate. Tune SPAM_WORDS as patterns show up.
+const SPAM_WORDS = [
+  'seo', 'backlink', 'guest post', 'rank your', 'first page of google',
+  'web design services', 'website redesign', 'lead generation', 'crypto',
+  'bitcoin', 'loan', 'casino', 'whatsapp', 'telegram', 'outsourc',
+  'virtual assistant services', 'video explainer', 'unsubscribe',
+];
+function spamCheck(formName, params) {
+  const skip = { 'cf-turnstile-response': 1, 'bot-field': 1, 'form-name': 1 };
+  const text = Object.keys(params)
+    .filter(function (k) { return !skip[k]; })
+    .map(function (k) { return String(params[k]); })
+    .join(' ')
+    .toLowerCase();
+  const links = (text.match(/https?:\/\/|www\./g) || []).length;
+  if (links >= 2) return 'links';
+  for (var i = 0; i < SPAM_WORDS.length; i++) {
+    if (text.indexOf(SPAM_WORDS[i]) !== -1) return 'word:' + SPAM_WORDS[i];
+  }
+  // Mostly non-Latin characters in a Murfreesboro contact form
+  const letters = text.replace(/[^\p{L}]/gu, '');
+  const latin = text.replace(/[^a-z]/g, '');
+  if (letters.length > 20 && latin.length / letters.length < 0.5) return 'script';
+  return '';
 }
 
 function doGet() {
